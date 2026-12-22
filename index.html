@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>99% Fail - Split Match Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Fredoka+One&display=swap"
+        rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0b0f19;
+            color: #f8fafc;
+            overscroll-behavior: none;
+        }
+
+        .game-font {
+            font-family: 'Fredoka One', cursive;
+            text-shadow: 0 3px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000;
+        }
+
+        /* Custom Range Slider */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #ef4444;
+            border: 2px solid #fff;
+            cursor: pointer;
+            margin-top: -7px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+        }
+
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: #334155;
+            border-radius: 999px;
+        }
+
+        @keyframes pulse-dot {
+
+            0%,
+            100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+
+            50% {
+                opacity: 0.4;
+                transform: scale(0.85);
+            }
+        }
+
+        .recording-dot {
+            animation: pulse-dot 1s infinite;
+        }
+
+        .btn-3d {
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+
+        .btn-3d:active {
+            transform: translateY(2px);
+        }
+    </style>
+</head>
+
+<body class="min-h-screen flex flex-col items-center justify-center p-3 sm:p-6">
+
+    <!-- Main Container -->
+    <div class="w-full max-w-5xl flex flex-col lg:flex-row items-center lg:items-start justify-center gap-6">
+
+        <!-- LEFT: 9:16 Game Stage -->
+        <div class="flex flex-col items-center w-full max-w-[360px] sm:max-w-[380px] shrink-0">
+            <div class="relative w-full aspect-[9/16] overflow-hidden bg-slate-900 select-none">
+                <canvas id="gameCanvas" width="720" height="1280"
+                    class="w-full h-full block cursor-pointer touch-none"></canvas>
+
+                <!-- Recording Indicator Overlay (Visual only, not burned into canvas) -->
+                <div id="recBadge"
+                    class="hidden absolute top-4 right-4 bg-black/75 backdrop-blur-md text-white px-3 py-1.5 rounded-full flex items-center gap-2 border border-red-500/60 shadow-lg pointer-events-none">
+                    <span class="w-3 h-3 rounded-full bg-red-500 recording-dot"></span>
+                    <span id="recTimerText" class="text-sm font-bold tracking-wider">REC 15s</span>
+                </div>
+            </div>
+
+            <!-- Quick Action Buttons below canvas: strictly REC 15s and RESET -->
+            <div class="w-full grid grid-cols-2 gap-3 mt-4">
+                <button id="recordBtn"
+                    class="btn-3d bg-gradient-to-b from-red-500 to-red-600 hover:from-red-400 hover:to-red-500 text-white font-extrabold py-3 px-4 rounded-2xl shadow-lg shadow-red-600/30 border-b-4 border-red-800 text-sm sm:text-base flex items-center justify-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-white"></span>
+                    <span id="recordBtnLabel">REC 15s</span>
+                </button>
+                <button id="resetBtn"
+                    class="btn-3d bg-gradient-to-b from-sky-500 to-sky-600 hover:from-sky-400 hover:to-sky-500 text-white font-extrabold py-3 px-4 rounded-2xl shadow-lg shadow-sky-600/25 border-b-4 border-sky-800 text-sm sm:text-base tracking-wide">
+                    RESET
+                </button>
+            </div>
+        </div>
+
+        <!-- RIGHT: Control & Upload Panel -->
+        <div
+            class="w-full max-w-md bg-slate-800/80 backdrop-blur-xl border border-slate-700/80 rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col gap-5">
+            <!-- Speed Slider -->
+            <div class="bg-slate-900/60 border border-slate-700/60 rounded-2xl p-4">
+                <div class="flex items-center justify-between mb-2">
+                    <label for="speedSlider" class="text-sm font-bold text-slate-200">Falling Speed</label>
+                    <span id="speedValue"
+                        class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-700 text-sky-300">Medium
+                        (5x)</span>
+                </div>
+                <input type="range" id="speedSlider" min="1" max="10" step="0.5" value="5">
+                <div class="flex justify-between text-[11px] text-slate-400 mt-1.5 font-medium">
+                    <span>Slow</span>
+                    <span>Normal</span>
+                    <span>Fast</span>
+                </div>
+            </div>
+
+            <!-- Custom Uploads -->
+            <div class="space-y-3">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-sm font-bold text-slate-200 uppercase tracking-wider">Custom Images</h2>
+                    <button id="restoreDefaultBtn"
+                        class="text-xs font-semibold text-sky-400 hover:text-sky-300 underline">
+                        Reset to Duck &amp; Cow
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 gap-2.5">
+                    <!-- Upload BG -->
+                    <label
+                        class="flex items-center justify-between bg-slate-900/80 hover:bg-slate-900 border border-dashed border-slate-600 hover:border-sky-500 rounded-xl px-4 py-3 cursor-pointer transition">
+                        <div class="flex items-center gap-3">
+                            <span
+                                class="w-8 h-8 rounded-lg bg-sky-500/20 text-sky-400 flex items-center justify-center font-bold text-xs">BG</span>
+                            <div>
+                                <div class="text-sm font-semibold text-white">Upload Background</div>
+                                <div id="bgFileName" class="text-xs text-slate-400">Default Farm &amp; Sky</div>
+                            </div>
+                        </div>
+                        <span class="text-xs font-bold bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg">Browse</span>
+                        <input id="bgUpload" type="file" accept="image/*" class="hidden">
+                    </label>
+
+                    <!-- Upload PNG 1 -->
+                    <label
+                        class="flex items-center justify-between bg-slate-900/80 hover:bg-slate-900 border border-dashed border-slate-600 hover:border-amber-500 rounded-xl px-4 py-3 cursor-pointer transition">
+                        <div class="flex items-center gap-3">
+                            <span
+                                class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-xs">P1</span>
+                            <div>
+                                <div class="text-sm font-semibold text-white">Top Object (PNG)</div>
+                                <div id="obj1FileName" class="text-xs text-slate-400">Default Duck</div>
+                            </div>
+                        </div>
+                        <span class="text-xs font-bold bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg">Browse</span>
+                        <input id="obj1Upload" type="file" accept="image/*" class="hidden">
+                    </label>
+
+                    <!-- Upload PNG 2 -->
+                    <label
+                        class="flex items-center justify-between bg-slate-900/80 hover:bg-slate-900 border border-dashed border-slate-600 hover:border-emerald-500 rounded-xl px-4 py-3 cursor-pointer transition">
+                        <div class="flex items-center gap-3">
+                            <span
+                                class="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-xs">P2</span>
+                            <div>
+                                <div class="text-sm font-semibold text-white">Bottom Object (PNG)</div>
+                                <div id="obj2FileName" class="text-xs text-slate-400">Default Cow</div>
+                            </div>
+                        </div>
+                        <span class="text-xs font-bold bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg">Browse</span>
+                        <input id="obj2Upload" type="file" accept="image/*" class="hidden">
+                    </label>
+                </div>
+            </div>
+
+            <!-- Toast / Message Box (no alert()) -->
+            <div id="toastMsg" class="hidden rounded-xl px-4 py-2.5 text-sm font-semibold text-center transition-all">
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            const canvas = document.getElementById('gameCanvas');
+            const ctx = canvas.getContext('2d');
+            const W = canvas.width;   // 720
+            const H = canvas.height;  // 1280
+
+            // UI Elements
+            const speedSlider = document.getElementById('speedSlider');
+            const speedValue = document.getElementById('speedValue');
+            const resetBtn = document.getElementById('resetBtn');
+            const recordBtn = document.getElementById('recordBtn');
+            const recordBtnLabel = document.getElementById('recordBtnLabel');
+            const recBadge = document.getElementById('recBadge');
+            const recTimerText = document.getElementById('recTimerText');
+            const toastMsg = document.getElementById('toastMsg');
+
+            const bgUpload = document.getElementById('bgUpload');
+            const obj1Upload = document.getElementById('obj1Upload');
+            const obj2Upload = document.getElementById('obj2Upload');
+            const bgFileName = document.getElementById('bgFileName');
+            const obj1FileName = document.getElementById('obj1FileName');
+            const obj2FileName = document.getElementById('obj2FileName');
+            const restoreDefaultBtn = document.getElementById('restoreDefaultBtn');
+
+            // Custom Uploaded Images
+            let customBgImg = null;
+            let customObj1Img = null;
+            let customObj2Img = null;
+
+            // Default Offscreen Canvases for Crisp Vector Duck & Cow + Silhouettes
+            const defaultDuck = createDuckSprite();
+            const defaultCow = createCowSprite();
+
+            // Silhouette cache
+            let silhouette1 = createRedSilhouette(defaultDuck);
+            let silhouette2 = createRedSilhouette(defaultCow);
+
+            // Game State
+            const state = {
+                isRunning: false,
+                speed: 5, // slider value 1..10
+                phaseOffset: -250, // exact shared vertical offset for both right halves
+                phaseDir: 1,       // +1 moving down, -1 moving up
+                maxOffset: 280,    // travels from -280 (above) through 0 (exact match) to +280 (below)
+                items: [
+                    {
+                        label: 'Duck',
+                        targetY: 310,      // center Y of the fixed left half & red silhouette
+                        drawW: 520,
+                        drawH: 480,
+                        movingY: 60
+                    },
+                    {
+                        label: 'Cow',
+                        targetY: 940,
+                        drawW: 560,
+                        drawH: 520,
+                        movingY: 690
+                    }
+                ],
+                lastTime: 0
+            };
+
+            // Recording State
+            let mediaRecorder = null;
+            let recordedChunks = [];
+            let isRecording = false;
+            let recordCountdown = 15;
+            let recordInterval = null;
+
+            function showToast(msg, type = 'info') {
+                toastMsg.textContent = msg;
+                toastMsg.className = 'rounded-xl px-4 py-2.5 text-sm font-semibold text-center transition-all ' + (
+                    type === 'error' ? 'bg-red-500/20 text-red-300 border border-red-500/40' :
+                        type === 'success' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' :
+                            'bg-sky-500/20 text-sky-300 border border-sky-500/40'
+                );
+                clearTimeout(showToast._t);
+                showToast._t = setTimeout(() => {
+                    toastMsg.classList.add('hidden');
+                }, 3200);
+            }
+
+            // ---------- DEFAULT VECTOR SPRITES ----------
+            function createDuckSprite() {
+                const c = document.createElement('canvas');
+                c.width = 520; c.height = 480;
+                const g = c.getContext('2d');
+                g.translate(260, 240);
+
+                // Feet
+                g.fillStyle = '#ea580c'; g.strokeStyle = '#111'; g.lineWidth = 5;
+                drawRoundedRect(g, -48, 125, 22, 70, 8, true, true);
+                drawRoundedRect(g, 18, 125, 22, 70, 8, true, true);
+                g.beginPath(); g.ellipse(-28, 195, 36, 14, -0.1, 0, Math.PI * 2); g.fill(); g.stroke();
+                g.beginPath(); g.ellipse(42, 195, 38, 14, 0.1, 0, Math.PI * 2); g.fill(); g.stroke();
+
+                // Tail
+                g.fillStyle = '#78350f';
+                g.beginPath();
+                g.moveTo(-140, -10);
+                g.quadraticCurveTo(-225, -80, -210, -105);
+                g.quadraticCurveTo(-160, -85, -110, -35);
+                g.closePath(); g.fill(); g.stroke();
+
+                // Body
+                const bodyGrad = g.createLinearGradient(-150, -60, 140, 140);
+                bodyGrad.addColorStop(0, '#92400e');
+                bodyGrad.addColorStop(0.55, '#b45309');
+                bodyGrad.addColorStop(1, '#fcd34d');
+                g.fillStyle = bodyGrad;
+                g.beginPath();
+                g.ellipse(-10, 35, 165, 105, -0.05, 0, Math.PI * 2);
+                g.fill(); g.stroke();
+
+                // Wing feathers detail
+                g.fillStyle = '#78350f';
+                g.beginPath();
+                g.ellipse(-35, 20, 110, 62, -0.12, 0, Math.PI * 2);
+                g.fill(); g.stroke();
+                g.strokeStyle = '#fde68a'; g.lineWidth = 4;
+                for (let i = -95; i <= 25; i += 28) {
+                    g.beginPath();
+                    g.arc(i, 18, 22, 0.2, Math.PI - 0.2);
+                    g.stroke();
+                }
+
+                // Neck & Head
+                g.strokeStyle = '#111'; g.lineWidth = 5;
+                g.fillStyle = '#065f46';
+                g.beginPath();
+                g.moveTo(85, 5);
+                g.quadraticCurveTo(105, -85, 95, -135);
+                g.quadraticCurveTo(155, -145, 175, -105);
+                g.quadraticCurveTo(185, -45, 145, 55);
+                g.closePath(); g.fill(); g.stroke();
+
+                // White neck ring
+                g.strokeStyle = '#f8fafc'; g.lineWidth = 10;
+                g.beginPath(); g.moveTo(95, -55); g.quadraticCurveTo(132, -45, 164, -55); g.stroke();
+
+                // Head
+                g.strokeStyle = '#111'; g.lineWidth = 5;
+                g.fillStyle = '#047857';
+                g.beginPath(); g.ellipse(135, -135, 58, 48, 0.08, 0, Math.PI * 2); g.fill(); g.stroke();
+
+                // Beak
+                g.fillStyle = '#f59e0b';
+                g.beginPath();
+                g.moveTo(182, -140);
+                g.quadraticCurveTo(245, -130, 238, -110);
+                g.quadraticCurveTo(205, -102, 176, -114);
+                g.closePath(); g.fill(); g.stroke();
+
+                // Eye
+                g.fillStyle = '#fff';
+                g.beginPath(); g.arc(152, -145, 11, 0, Math.PI * 2); g.fill();
+                g.fillStyle = '#111';
+                g.beginPath(); g.arc(155, -145, 6, 0, Math.PI * 2); g.fill();
+
+                return c;
+            }
+
+            function createCowSprite() {
+                const c = document.createElement('canvas');
+                c.width = 560; c.height = 520;
+                const g = c.getContext('2d');
+                g.translate(280, 260);
+                g.strokeStyle = '#111'; g.lineWidth = 5;
+
+                // Tail
+                g.beginPath();
+                g.moveTo(-200, -50);
+                g.quadraticCurveTo(-245, 40, -230, 140);
+                g.stroke();
+                g.fillStyle = '#451a03';
+                g.beginPath(); g.ellipse(-230, 155, 14, 24, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+
+                // Legs
+                const legColor = '#b45309';
+                g.fillStyle = legColor;
+                drawRoundedRect(g, -185, 65, 36, 155, 10, true, true);
+                drawRoundedRect(g, -130, 75, 34, 145, 10, true, true);
+                drawRoundedRect(g, 55, 70, 34, 150, 10, true, true);
+                drawRoundedRect(g, 115, 65, 36, 155, 10, true, true);
+
+                // Hooves
+                g.fillStyle = '#1f2937';
+                drawRoundedRect(g, -187, 208, 40, 22, 6, true, true);
+                drawRoundedRect(g, -132, 208, 38, 22, 6, true, true);
+                drawRoundedRect(g, 53, 208, 38, 22, 6, true, true);
+                drawRoundedRect(g, 113, 208, 40, 22, 6, true, true);
+
+                // Udder
+                g.fillStyle = '#f9a8d4';
+                g.beginPath(); g.ellipse(-105, 92, 42, 30, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+
+                // Body
+                const cowGrad = g.createLinearGradient(-200, -100, 180, 100);
+                cowGrad.addColorStop(0, '#c2410c');
+                cowGrad.addColorStop(0.5, '#ea580c');
+                cowGrad.addColorStop(1, '#9a3412');
+                g.fillStyle = cowGrad;
+                g.beginPath();
+                g.ellipse(-25, 0, 195, 105, -0.04, 0, Math.PI * 2);
+                g.fill(); g.stroke();
+
+                // Neck hump
+                g.beginPath(); g.ellipse(105, -65, 78, 75, 0.25, 0, Math.PI * 2); g.fill(); g.stroke();
+
+                // Ears
+                g.fillStyle = '#c2410c';
+                g.beginPath(); g.ellipse(115, -130, 42, 16, -0.35, 0, Math.PI * 2); g.fill(); g.stroke();
+                g.beginPath(); g.ellipse(225, -125, 42, 16, 0.35, 0, Math.PI * 2); g.fill(); g.stroke();
+
+                // Head
+                g.fillStyle = '#ea580c';
+                g.beginPath();
+                g.ellipse(170, -95, 58, 72, 0, 0, Math.PI * 2);
+                g.fill(); g.stroke();
+
+                // Muzzle
+                g.fillStyle = '#fbcfe8';
+                g.beginPath(); g.ellipse(170, -45, 38, 25, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+                g.fillStyle = '#111';
+                g.beginPath(); g.arc(156, -48, 6, 0, Math.PI * 2); g.fill();
+                g.beginPath(); g.arc(184, -48, 6, 0, Math.PI * 2); g.fill();
+
+                // Eyes
+                g.fillStyle = '#111';
+                g.beginPath(); g.arc(148, -108, 8, 0, Math.PI * 2); g.fill();
+                g.beginPath(); g.arc(192, -108, 8, 0, Math.PI * 2); g.fill();
+
+                return c;
+            }
+
+            function drawRoundedRect(g, x, y, w, h, r, fill, stroke) {
+                g.beginPath();
+                g.moveTo(x + r, y);
+                g.arcTo(x + w, y, x + w, y + h, r);
+                g.arcTo(x + w, y + h, x, y + h, r);
+                g.arcTo(x, y + h, x, y, r);
+                g.arcTo(x, y, x + w, y, r);
+                g.closePath();
+                if (fill) g.fill();
+                if (stroke) g.stroke();
+            }
+
+            function createRedSilhouette(imgSource) {
+                const c = document.createElement('canvas');
+                c.width = imgSource.width || 520;
+                c.height = imgSource.height || 520;
+                const g = c.getContext('2d');
+                g.drawImage(imgSource, 0, 0, c.width, c.height);
+                g.globalCompositeOperation = 'source-in';
+                g.fillStyle = '#ef0000';
+                g.fillRect(0, 0, c.width, c.height);
+                g.globalCompositeOperation = 'source-over';
+                return c;
+            }
+
+            // ---------- BACKGROUND DRAWING ----------
+            function drawBackground() {
+                if (customBgImg) {
+                    // Cover fit
+                    const scale = Math.max(W / customBgImg.width, H / customBgImg.height);
+                    const sw = customBgImg.width * scale;
+                    const sh = customBgImg.height * scale;
+                    ctx.drawImage(customBgImg, (W - sw) / 2, (H - sh) / 2, sw, sh);
+                    return;
+                }
+
+                // Sky gradient
+                const sky = ctx.createLinearGradient(0, 0, 0, H * 0.68);
+                sky.addColorStop(0, '#0284c7');
+                sky.addColorStop(0.55, '#38bdf8');
+                sky.addColorStop(1, '#e0f2fe');
+                ctx.fillStyle = sky;
+                ctx.fillRect(0, 0, W, H);
+
+                // Soft fluffy clouds
+                drawCloud(120, 130, 1.1);
+                drawCloud(560, 210, 1.3);
+                drawCloud(310, 410, 0.9);
+                drawCloud(140, 560, 1.0);
+
+                // Rolling green hills
+                const grass1 = ctx.createLinearGradient(0, H * 0.62, 0, H);
+                grass1.addColorStop(0, '#4ade80');
+                grass1.addColorStop(1, '#15803d');
+                ctx.fillStyle = grass1;
+                ctx.beginPath();
+                ctx.moveTo(0, H * 0.68);
+                ctx.quadraticCurveTo(W * 0.25, H * 0.60, W * 0.55, H * 0.67);
+                ctx.quadraticCurveTo(W * 0.85, H * 0.72, W, H * 0.63);
+                ctx.lineTo(W, H);
+                ctx.lineTo(0, H);
+                ctx.closePath();
+                ctx.fill();
+
+                const grass2 = ctx.createLinearGradient(0, H * 0.74, 0, H);
+                grass2.addColorStop(0, '#65a30d');
+                grass2.addColorStop(1, '#166534');
+                ctx.fillStyle = grass2;
+                ctx.beginPath();
+                ctx.moveTo(0, H * 0.76);
+                ctx.quadraticCurveTo(W * 0.4, H * 0.70, W, H * 0.78);
+                ctx.lineTo(W, H);
+                ctx.lineTo(0, H);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            function drawCloud(x, y, s) {
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.scale(s, s);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+                ctx.beginPath();
+                ctx.arc(0, 0, 42, 0, Math.PI * 2);
+                ctx.arc(42, -12, 36, 0, Math.PI * 2);
+                ctx.arc(82, 2, 32, 0, Math.PI * 2);
+                ctx.arc(-40, 8, 30, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // ---------- SPLIT IMAGE RENDERING ----------
+            function drawSplitObject(img, sil, item) {
+                const halfW = W / 2;
+                const x = halfW - item.drawW / 2;
+                const targetTop = item.targetY - item.drawH / 2;
+                const movingTop = item.movingY - item.drawH / 2;
+
+                // 1) Fixed LEFT 50%
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(0, 0, halfW, H);
+                ctx.clip();
+                ctx.drawImage(img, x, targetTop, item.drawW, item.drawH);
+                ctx.restore();
+
+                // 2) Fixed RED SILHOUETTE on RIGHT 50%
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(halfW, 0, halfW, H);
+                ctx.clip();
+                // Slight black border glow behind red silhouette
+                ctx.shadowColor = '#000000';
+                ctx.shadowBlur = 10;
+                ctx.drawImage(sil, x, targetTop, item.drawW, item.drawH);
+                ctx.restore();
+
+                // 3) Moving RIGHT 50%
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(halfW, 0, halfW, H);
+                ctx.clip();
+                ctx.drawImage(img, x, movingTop, item.drawW, item.drawH);
+                ctx.restore();
+            }
+
+            // ---------- GAME LOOP ----------
+            function update(dt) {
+                if (!state.isRunning) return;
+                const pixelsPerSec = 90 + state.speed * 75; // smooth speed range
+
+                // Exact synced vertical motion: both objects move together in the same phase, direction, and speed
+                state.phaseOffset += state.phaseDir * pixelsPerSec * dt;
+
+                if (state.phaseOffset >= state.maxOffset) {
+                    state.phaseOffset = state.maxOffset;
+                    state.phaseDir = -1;
+                } else if (state.phaseOffset <= -state.maxOffset) {
+                    state.phaseOffset = -state.maxOffset;
+                    state.phaseDir = 1;
+                }
+
+                state.items.forEach((item) => {
+                    item.movingY = item.targetY + state.phaseOffset;
+                });
+            }
+
+            function render() {
+                drawBackground();
+
+                const img1 = customObj1Img || defaultDuck;
+                const img2 = customObj2Img || defaultCow;
+
+                drawSplitObject(img1, silhouette1, state.items[0]);
+                drawSplitObject(img2, silhouette2, state.items[1]);
+            }
+
+            function loop(timestamp) {
+                if (!state.lastTime) state.lastTime = timestamp;
+                const dt = Math.min((timestamp - state.lastTime) / 1000, 0.05);
+                state.lastTime = timestamp;
+
+                update(dt);
+                render();
+                requestAnimationFrame(loop);
+            }
+
+            // ---------- CONTROLS ----------
+            function startAnimation() {
+                state.isRunning = true;
+            }
+
+            function stopAnimation() {
+                if (!state.isRunning) return;
+                state.isRunning = false;
+            }
+
+            function toggleRunState() {
+                if (state.isRunning) {
+                    stopAnimation();
+                } else {
+                    startAnimation();
+                }
+            }
+
+            function resetAll() {
+                state.isRunning = false;
+                state.phaseOffset = -250;
+                state.phaseDir = 1;
+                state.items.forEach((item) => {
+                    item.movingY = item.targetY + state.phaseOffset;
+                });
+
+                customBgImg = null;
+                customObj1Img = null;
+                customObj2Img = null;
+                silhouette1 = createRedSilhouette(defaultDuck);
+                silhouette2 = createRedSilhouette(defaultCow);
+                bgFileName.textContent = 'Default Farm & Sky';
+                obj1FileName.textContent = 'Default Duck';
+                obj2FileName.textContent = 'Default Cow';
+                showToast('Reset to default Duck, Cow & Farm BG', 'info');
+            }
+
+            // Events: click anywhere on canvas or press Spacebar to start/stop
+            canvas.addEventListener('click', toggleRunState);
+            resetBtn.addEventListener('click', resetAll);
+
+            window.addEventListener('keydown', (e) => {
+                if (e.code === 'Space' && e.target.tagName !== 'INPUT') {
+                    e.preventDefault();
+                    toggleRunState();
+                }
+            });
+
+            speedSlider.addEventListener('input', () => {
+                const v = parseFloat(speedSlider.value);
+                state.speed = v;
+                let label = 'Medium';
+                if (v <= 3) label = 'Slow';
+                else if (v >= 7.5) label = 'Fast';
+                speedValue.textContent = `${label} (${v}x)`;
+            });
+
+            // ---------- IMAGE UPLOADS ----------
+            function handleImageUpload(file, callback) {
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    const img = new Image();
+                    img.onload = () => callback(img, file.name);
+                    img.src = ev.target.result;
+                };
+                reader.readAsDataURL(file);
+            }
+
+            bgUpload.addEventListener('change', (e) => {
+                handleImageUpload(e.target.files[0], (img, name) => {
+                    customBgImg = img;
+                    bgFileName.textContent = name;
+                    showToast('Background updated!', 'success');
+                });
+            });
+
+            obj1Upload.addEventListener('change', (e) => {
+                handleImageUpload(e.target.files[0], (img, name) => {
+                    customObj1Img = img;
+                    silhouette1 = createRedSilhouette(img);
+                    obj1FileName.textContent = name;
+                    showToast('Top object updated!', 'success');
+                });
+            });
+
+            obj2Upload.addEventListener('change', (e) => {
+                handleImageUpload(e.target.files[0], (img, name) => {
+                    customObj2Img = img;
+                    silhouette2 = createRedSilhouette(img);
+                    obj2FileName.textContent = name;
+                    showToast('Bottom object updated!', 'success');
+                });
+            });
+
+            restoreDefaultBtn.addEventListener('click', resetAll);
+
+            // ---------- 15-SECOND CANVAS VIDEO RECORDING ----------
+            // Strictly captures ONLY the 9:16 game canvas (720x1280 BG area only).
+            // No UI controls, badges, borders, or surrounding page elements are included.
+            function startRecording() {
+                if (!canvas.captureStream) {
+                    showToast('Recording not supported in this browser.', 'error');
+                    return;
+                }
+                const stream = canvas.captureStream(60);
+                let mimeType = 'video/webm;codecs=vp9';
+                if (!MediaRecorder.isTypeSupported(mimeType)) {
+                    mimeType = 'video/webm;codecs=vp8';
+                }
+                if (!MediaRecorder.isTypeSupported(mimeType)) {
+                    mimeType = 'video/webm';
+                }
+
+                recordedChunks = [];
+                try {
+                    mediaRecorder = new MediaRecorder(stream, {
+                        mimeType,
+                        videoBitsPerSecond: 6000000
+                    });
+                } catch (err) {
+                    mediaRecorder = new MediaRecorder(stream);
+                }
+
+                mediaRecorder.ondataavailable = (e) => {
+                    if (e.data && e.data.size > 0) {
+                        recordedChunks.push(e.data);
+                    }
+                };
+
+                mediaRecorder.onstop = () => {
+                    const blob = new Blob(recordedChunks, { type: mimeType });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.style.display = 'none';
+                    a.href = url;
+                    a.download = `split-match-${Date.now()}.webm`;
+                    document.body.appendChild(a);
+                    a.click();
+                    setTimeout(() => {
+                        document.body.removeChild(a);
+                        URL.revokeObjectURL(url);
+                    }, 200);
+                    showToast('Video saved! Check your downloads.', 'success');
+                };
+
+                mediaRecorder.start();
+                isRecording = true;
+                recordCountdown = 15;
+                recBadge.classList.remove('hidden');
+                recTimerText.textContent = `REC ${recordCountdown}s`;
+                recordBtnLabel.textContent = `STOP (${recordCountdown}s)`;
+
+                recordInterval = setInterval(() => {
+                    recordCountdown--;
+                    if (recordCountdown <= 0) {
+                        stopRecording();
+                    } else {
+                        recTimerText.textContent = `REC ${recordCountdown}s`;
+                        recordBtnLabel.textContent = `STOP (${recordCountdown}s)`;
+                    }
+                }, 1000);
+            }
+
+            function stopRecording() {
+                if (!isRecording) return;
+                clearInterval(recordInterval);
+                isRecording = false;
+                recBadge.classList.add('hidden');
+                recordBtnLabel.textContent = 'REC 15s';
+                if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                    mediaRecorder.stop();
+                }
+            }
+
+            recordBtn.addEventListener('click', () => {
+                if (isRecording) {
+                    stopRecording();
+                } else {
+                    startRecording();
+                }
+            });
+
+            // Start animation loop on window load
+            window.addEventListener('load', () => {
+                requestAnimationFrame(loop);
+            });
+        })();
+    </script>
+</body>
+
+</html>
