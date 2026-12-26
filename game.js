@@ -28,6 +28,13 @@
     let soundEnabled = true;
     let audioCtx = null;
 
+    // ---------- RECORDING STATE (module scope, shared by all handlers) ----------
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let recordInterval = null;
+    let recordCountdown = 15;
+    let isRecording = false;
+
     const MODE_NAMES = {
         split: 'Split Match',
         outline: 'Outline Fill',
@@ -287,7 +294,7 @@
         c.height = h;
         const g = c.getContext('2d');
 
-        // Draw solid silhouette at 8 radial offsets to form outer border
+        // Draw solid silhouette at radial offsets to form outer border
         const steps = 12;
         for (let i = 0; i < steps; i++) {
             const a = (Math.PI * 2 * i) / steps;
@@ -964,13 +971,14 @@
 
     // ---------- 15-SECOND CANVAS VIDEO RECORDING (9:16) ----------
     function startRecording() {
-        if (!canvas.captureStream) {
+        if (isRecording) return;
+        if (!canvas.captureStream || typeof MediaRecorder === 'undefined') {
             showToast('Recording not supported in this browser.', 'error');
             return;
         }
+
         const stream = canvas.captureStream(60);
         let mimeType = 'video/webm;codecs=vp9';
-        let isRecording = false;
         if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = 'video/webm;codecs=vp8';
         if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = 'video/webm';
 
@@ -986,6 +994,7 @@
         };
 
         mediaRecorder.onstop = () => {
+            isRecording = false;
             const blob = new Blob(recordedChunks, { type: mimeType });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
@@ -1008,6 +1017,7 @@
         recTimerText.textContent = `REC ${recordCountdown}s`;
         recordBtnLabel.textContent = `STOP (${recordCountdown}s)`;
 
+        clearInterval(recordInterval);
         recordInterval = setInterval(() => {
             recordCountdown--;
             if (recordCountdown <= 0) {
@@ -1022,6 +1032,7 @@
     function stopRecording() {
         if (!isRecording) return;
         clearInterval(recordInterval);
+        recordInterval = null;
         isRecording = false;
         recBadge.classList.add('hidden');
         recordBtnLabel.textContent = 'REC 15s';
