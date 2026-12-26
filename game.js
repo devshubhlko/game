@@ -970,6 +970,7 @@
         }
         const stream = canvas.captureStream(60);
         let mimeType = 'video/webm;codecs=vp9';
+        let isRecording = false;
         if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = 'video/webm;codecs=vp8';
         if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = 'video/webm';
 
